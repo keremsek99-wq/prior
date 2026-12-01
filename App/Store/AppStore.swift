@@ -1,0 +1,185 @@
+import Foundation
+import SwiftUI
+import PriorCore
+
+/// Single source of truth: the day records, the clock, and everything derived from them.
+@MainActor
+final class AppStore: ObservableObject {
+    @Published private(set) var days: [DayRecord]
+    @Published private(set) var now: Date
+    @Published private(set) var needsPermission: Bool
+    @Published private(set) var isSettling = false
+
+    let calendar: Calendar
+    private let health: HealthProvider
+    /// Demo mode freezes the clock.
+    private let fixedNow: Date?
+    /// nil in demo mode: nothing is written to disk.
+    private let fileURL: URL?
+
+    private static let permissionKey = "hasAskedHealth"
+
+    init(
+        health: HealthProvider,
+        days: [DayRecord],
+        fixedNow: Date? = nil,
+        fileURL: URL? = nil,
+        needsPermission: Bool = false,
+        calendar: Calendar = .current
+    ) {
+        self.health = health
+        self.days = days
+        self.fixedNow = fixedNow
+        self.now = fixedNow ?? Date()
+        self.fileURL = fileURL
+        self.needsPermission = needsPermission
+        self.calendar = calendar
+    }
+
+    // MARK: Derived state
+
+    var hour: Int { calendar.component(.hour, from: now) }
+    var isDaytime: Bool { DayClock.isDaytime(hour: hour) }
+    var todayKey: String { DayClock.dayKey(for: now, calendar: calendar) }
+    var today: DayRecord? { days.first { $0.dayKey == todayKey } }
+
+    var window: AppWindow {
+        DayClock.window(at: now, calendar: calendar, betsComplete: today?.isComplete ?? false)
+    }
+
+    var score: Int? { Calibration.score(days) }
+    var kasa: Int { Calibration.kasa(days) }
+    var streak: Int { Calibration.streak(days) }
+    var recentNets: [Int] { Calibration.recentNets(days) }
+    var trust: Int? { Calibration.trust(days) }
+    var secondsUntilNight: Int { DayClock.secondsUntilNight(from: now, calendar: calendar) }
+
+    // MARK: Lifecycle
+
+    func start() async {
+        prepareToday()
+        await settleIfNeeded()
+    }
+
+    /// Called once a second by the root view.
+    func tick(_ date: Date) {
+        guard fixedNow == nil else { return }
+        now = date
+        prepareToday()
+        if needsSettling {
+            Task { await settleIfNeeded() }
+        }
+    }
+
+    func grantPermission() async {
+        await health.requestAccess()
+        UserDefaults.standard.set(true, forKey: Self.permissionKey)
+        needsPermission = false
+    }
+
+    // MARK: Morning
+
+    /// Deals today's deck the first time the morning window is seen.
+    private func prepareToday() {
+        guard window == .morning, today == nil else { return }
+        let dayStart = DayClock.dayStart(for: now, calendar: calendar)
+        let record = DayRecord(
+            dayKey: todayKey,
+            dayStart: dayStart,
+            questions: Deck.build(dayIndex: Self.dayIndex(for: dayStart, calendar: calendar), days: days)
+        )
+        days.append(record)
+        save()
+    }
+
+    func placeBet(on question: Question, answerYes: Bool, tier: WeightTier) {
+        guard let index = days.firstIndex(where: { $0.dayKey == todayKey }) else { return }
+        guard !days[index].bets.contains(where: { $0.id == question.id }) else { return }
+        days[index].bets.append(Bet(question: question, answerYes: answerYes, confidence: tier.confidence))
+        save()
+    }
+
+    // MARK: Night
+
+    /// Blind night report: "it happened" / "it did not".
+    func report(betID: String, happened: Bool) {
+        guard let dayIndex = days.firstIndex(where: { $0.dayKey == todayKey }) else { return }
+        guard let betIndex = days[dayIndex].bets.firstIndex(where: { $0.id == betID }) else { return }
+        days[dayIndex].bets[betIndex].claim = happened
+        save()
+        if needsSettling {
+            Task { await settleIfNeeded() }
+        }
+    }
+
+    private var needsSettling: Bool {
+        guard window == .night, let record = today else { return false }
+        return record.isReported && !record.isResolved && !isSettling
+    }
+
+    /// Once every card is reported, measured bets are settled against the phone, the rest against the report.
+    private func settleIfNeeded() async {
+        guard needsSettling, let record = today else { return }
+        isSettling = true
+        defer { isSettling = false }
+
+        let end = calendar.date(byAdding: .day, value: 1, to: record.dayStart) ?? record.dayStart
+        var settled: [Bet] = []
+        for bet in record.bets {
+            if let metric = bet.question.metric {
+                // No data is treated as zero. Known gap: a denied permission looks the same as an idle day.
+                let actual = await health.total(metric, from: record.dayStart, to: end) ?? 0
+                settled.append(bet.settled(actual: actual))
+            } else {
+                settled.append(bet.settled(actual: nil))
+            }
+        }
+
+        guard let index = days.firstIndex(where: { $0.dayKey == record.dayKey }) else { return }
+        days[index].bets = settled
+        save()
+    }
+
+    // MARK: Persistence
+
+    static func dayIndex(for dayStart: Date, calendar: Calendar) -> Int {
+        let reference = Date(timeIntervalSinceReferenceDate: 0)
+        return calendar.dateComponents([.day], from: reference, to: dayStart).day ?? 0
+    }
+
+    private func save() {
+        guard let fileURL = fileURL else { return }
+        do {
+            let data = try JSONEncoder().encode(days)
+            try data.write(to: fileURL, options: .atomic)
+        } catch {
+            print("PRIOR: could not save days: \(error)")
+        }
+    }
+
+    private static func load(from url: URL) -> [DayRecord] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([DayRecord].self, from: data)) ?? []
+    }
+
+    /// Real store, or a frozen demo store when launched with `-demoState morning|locked|report|night`.
+    static func make() -> AppStore {
+        let defaults = UserDefaults.standard
+        if let state = defaults.string(forKey: "demoState") {
+            return DemoData.store(state: state)
+        }
+
+        let manager = FileManager.default
+        let folder = (try? manager.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? manager.temporaryDirectory
+        let url = folder.appendingPathComponent("prior-days.json")
+
+        let provider: HealthProvider = HealthKitProvider.isAvailable ? HealthKitProvider() : MockHealthProvider()
+        return AppStore(
+            health: provider,
+            days: load(from: url),
+            fileURL: url,
+            needsPermission: !defaults.bool(forKey: permissionKey)
+        )
+    }
+}

@@ -1,0 +1,41 @@
+name: Prior
+options:
+  bundleIdPrefix: app.prior
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  PriorCore:
+    path: PriorCore
+targets:
+  Prior:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    dependencies:
+      - package: PriorCore
+    scheme: {}
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: PRIOR
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSHealthShareUsageDescription: Adım, egzersiz ve mesafe bahislerinin sonucunu açıklamak için bu veriler okunur. Hiçbir veri yazılmaz.
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: Config/Prior.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.prior.ios
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO

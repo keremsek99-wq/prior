@@ -1,0 +1,11 @@
+.DS_Store
+*.xcodeproj
+xcuserdata/
+build/
+shots/
+build.log
+.build/
+.swiftpm/
+DerivedData/
+Config/Info.plist
+Config/Prior.entitlements

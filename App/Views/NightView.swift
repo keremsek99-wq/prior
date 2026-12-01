@@ -1,0 +1,254 @@
+import SwiftUI
+import PriorCore
+
+/// Night window, two steps: first report what happened (blind), then see the bets and the points.
+struct NightView: View {
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if let record = store.today, record.isComplete {
+            if let bet = record.nextUnreported {
+                NightReportView(record: record, bet: bet)
+            } else if record.isResolved {
+                NightResultsView(record: record)
+            } else {
+                ProgressView()
+                    .tint(palette.ink)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: Space.s2) {
+                Spacer()
+                Text("Bu gece açılacak bahis yok.")
+                    .font(PriorFont.title)
+                    .foregroundStyle(palette.ink)
+                Text("Yeni bahisler 07:00'de.")
+                    .font(PriorFont.body)
+                    .foregroundStyle(palette.muted)
+                Spacer()
+                KasaView()
+            }
+            .padding(Space.s6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Step 1. The morning bet is hidden on purpose: you say what happened before you see what you predicted.
+private struct NightReportView: View {
+    let record: DayRecord
+    let bet: Bet
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let reported = record.bets.filter { $0.claim != nil }.count
+        VStack(spacing: Space.s4) {
+            HStack {
+                Text("Bugün ne oldu?")
+                    .font(PriorFont.label)
+                    .foregroundStyle(palette.ink)
+                Spacer()
+                Text("\(reported + 1) / \(record.bets.count)")
+                    .font(PriorFont.data)
+                    .foregroundStyle(palette.muted)
+            }
+            .frame(height: 44)
+
+            SwipeCard(graded: false) { right, _ in
+                store.report(betID: bet.id, happened: right)
+            } content: { tier, right in
+                ReportCardFace(question: bet.question, active: tier != nil, right: right)
+            }
+            .id(bet.id)
+            .accessibilityElement(children: .combine)
+            .accessibilityActions {
+                Button("Oldu") { store.report(betID: bet.id, happened: true) }
+                Button("Olmadı") { store.report(betID: bet.id, happened: false) }
+            }
+
+            HStack {
+                Text("← Olmadı")
+                Spacer()
+                Text("Oldu →")
+            }
+            .font(PriorFont.data)
+            .foregroundStyle(palette.muted)
+            .frame(height: 44)
+        }
+        .padding(.horizontal, Space.s4)
+        .padding(.bottom, Space.s4)
+    }
+}
+
+private struct ReportCardFace: View {
+    let question: Question
+    let active: Bool
+    let right: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s2) {
+            Text(question.recap)
+                .font(PriorFont.title)
+            Spacer(minLength: Space.s4)
+            if active {
+                Text(right ? "Oldu" : "Olmadı")
+                    .font(PriorFont.stake)
+            }
+            Text(question.isMeasured ? "Önce sen söyle. Sonra telefon söyleyecek." : "Bahsini sonra göreceksin.")
+                .font(PriorFont.caption)
+        }
+        .foregroundStyle(active ? palette.ground : palette.ink)
+        .padding(Space.s6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(active ? palette.weight99 : palette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: active ? 0 : 1)
+        )
+        .animation(.easeOut(duration: 0.2), value: active)
+    }
+}
+
+/// Step 2. Score, Kasa, then one card per bet, least confident first. Each card is turned by hand.
+private struct NightResultsView: View {
+    let record: DayRecord
+    @EnvironmentObject private var store: AppStore
+    @Environment(\.palette) private var palette
+    @State private var opened: Set<String> = []
+
+    var body: some View {
+        let bets = record.bets.sorted { $0.confidence < $1.confidence }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(store.score.map { String($0) } ?? "–")
+                    .font(PriorFont.display)
+                    .foregroundStyle(palette.ink)
+                    .padding(.top, Space.s6)
+                HStack {
+                    Text("Kendini tanıma skoru")
+                        .font(PriorFont.label)
+                        .foregroundStyle(palette.ink)
+                    Spacer()
+                    Text("bu gece \(Format.signed(record.net)) · \(record.hits)/\(record.bets.count)")
+                        .font(PriorFont.data)
+                        .foregroundStyle(palette.muted)
+                }
+                .padding(.top, Space.s2)
+
+                KasaView()
+                    .padding(.top, Space.s6)
+
+                VStack(spacing: Space.s2) {
+                    ForEach(bets) { bet in
+                        RevealCardView(bet: bet, isOpen: opened.contains(bet.id)) {
+                            guard !opened.contains(bet.id) else { return }
+                            Haptics.result(hit: bet.result?.hit == true)
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                _ = opened.insert(bet.id)
+                            }
+                        }
+                    }
+                }
+                .padding(.top, Space.s6)
+
+                if let trust = store.trust, trust < 80 {
+                    Text(verbatim: "Son 30 günde söylediğin ile telefonun ölçtüğü \(Format.percent(trust)) oranında uyuştu.")
+                        .font(PriorFont.body)
+                        .foregroundStyle(palette.ink)
+                        .padding(.top, Space.s6)
+                }
+
+                Text("Yeni bahisler 07:00'de.")
+                    .font(PriorFont.caption)
+                    .foregroundStyle(palette.muted)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Space.s6)
+            }
+            .padding(.horizontal, Space.s4)
+        }
+    }
+}
+
+/// Closed: only the confidence, in the weight of that tier. Open: what happened, the bet, the points.
+struct RevealCardView: View {
+    let bet: Bet
+    let isOpen: Bool
+    let onTap: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: onTap) {
+            if isOpen, let result = bet.result {
+                open(result)
+            } else {
+                closed
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var closed: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(Format.percent(bet.confidence))
+                .font(PriorFont.stake)
+            Spacer()
+            Text("Çevirmek için dokun")
+                .font(PriorFont.caption)
+        }
+        .foregroundStyle(palette.onCard(bet.tier))
+        .padding(Space.s6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(palette.card(bet.tier)))
+    }
+
+    private func detail(_ result: BetResult) -> String {
+        guard let metric = bet.question.metric, let actual = result.actual else {
+            return "Bahsin: \(bet.summary) · Sen: \(result.happened ? "oldu" : "olmadı")"
+        }
+        let claim = bet.claim.map { $0 ? "oldu" : "olmadı" } ?? "–"
+        return "Bahsin: \(bet.summary) · Sen: \(claim) · Telefon: \(metric.describe(actual))"
+    }
+
+    private func open(_ result: BetResult) -> some View {
+        let tone = result.hit ? palette.hit : palette.miss
+        return VStack(alignment: .leading, spacing: Space.s2) {
+            Text(bet.question.recap)
+                .font(PriorFont.cardTitle)
+                .foregroundStyle(palette.ink)
+            Text(detail(result))
+                .font(PriorFont.data)
+                .foregroundStyle(palette.muted)
+            if result.claimMatched == false {
+                Text("Söylediğin, telefonun ölçtüğüyle uyuşmadı. Puan ölçüme göre verildi.")
+                    .font(PriorFont.caption)
+                    .foregroundStyle(palette.ink)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                HStack(spacing: Space.s2) {
+                    // Filled dot for a hit, empty ring for a miss: shape carries the meaning, not colour alone.
+                    Circle()
+                        .strokeBorder(tone, lineWidth: 2)
+                        .background(Circle().fill(result.hit ? tone : Color.clear))
+                        .frame(width: 12, height: 12)
+                    Text(result.hit ? "Tuttu" : "Tutmadı")
+                        .font(PriorFont.label)
+                        .foregroundStyle(tone)
+                }
+                Spacer()
+                Text(Format.signed(result.points))
+                    .font(PriorFont.stake)
+                    .foregroundStyle(palette.ink)
+            }
+            .padding(.top, Space.s2)
+        }
+        .padding(Space.s6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(palette.surface))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
+    }
+}
