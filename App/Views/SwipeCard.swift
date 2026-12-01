@@ -22,13 +22,18 @@ struct SwipeCard<Content: View>: View {
     @State private var lastTier: WeightTier?
     @State private var isLeaving = false
 
+    /// How far the card moves relative to the drag.
+    private static var travel: CGFloat { 0.35 }
+
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             content(reading(width: width), shown(width: width) > 0)
                 .frame(width: width, height: geometry.size.height)
-                .offset(x: shown(width: width))
-                .rotationEffect(.degrees(width > 0 ? Double(shown(width: width) / width) * 6 : 0))
+                // The card follows the finger at a fraction of the drag, so even the furthest
+                // (most confident) swipe keeps the answer and the percentage on screen.
+                .offset(x: shown(width: width) * Self.travel)
+                .rotationEffect(.degrees(width > 0 ? Double(shown(width: width) / width) * 4 : 0))
                 .gesture(
                     DragGesture()
                         .onChanged { value in
@@ -79,7 +84,7 @@ struct SwipeCard<Content: View>: View {
         isLeaving = true
         Haptics.commit()
         withAnimation(.easeOut(duration: 0.2)) {
-            offset = (right ? 1 : -1) * width * 1.5
+            offset = (right ? 1 : -1) * width * 4
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             onCommit(right, tier)
