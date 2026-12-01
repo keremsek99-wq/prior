@@ -24,6 +24,8 @@ jobs:
   app:
     name: Build app and take screenshots
     runs-on: macos-15
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
@@ -60,3 +62,17 @@ jobs:
           name: build-log
           path: build.log
           if-no-files-found: ignore
+      - name: Publish screenshots to the screenshots branch
+        if: always() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ ! -d shots ] || [ -z "$(ls -A shots)" ]; then echo "no screenshots"; exit 0; fi
+          cd shots
+          git init -q -b screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Screenshots for ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" screenshots
