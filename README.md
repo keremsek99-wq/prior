@@ -18,7 +18,7 @@ Status: early prototype. UI text is Turkish only.
 | `Widget/` | Home Screen and Lock Screen widget. Reads the board snapshot from the app group. |
 | `Fonts/` | Fraunces, Geist, Geist Mono, with their OFL texts. |
 | `project.yml` | XcodeGen definition. The `.xcodeproj` is generated, never committed. |
-| `docs/APPSTORE.md` | Bundle id, team, and the App Store Connect steps that are still manual. |
+| `docs/` | GitHub Pages site (privacy, support, terms) plus `APPSTORE.md`. Pages is not turned on. |
 | `scripts/screenshots.sh` | Captures every demo state from a simulator. |
 | `.github/workflows/ci.yml` | Runs the core tests, builds the app for the simulator, uploads screenshots. |
 
@@ -60,4 +60,5 @@ app with frozen sample data and a fixed clock.
 ## Not done yet
 
 - Duo mode, a backend, and analytics. Those change the product and are out of scope.
-- The App Store Connect app record, the identifier and App Group registration, and the TestFlight upload. Signing is prepared; nothing has been uploaded. The steps are in `docs/APPSTORE.md`.
+- The App Store Connect app record, the identifier and App Group registration, and the TestFlight upload. Signing is prepared; nothing has been uploaded. The steps and the pasteable listing are in `docs/APPSTORE.md`.
+- GitHub Pages is off. After merge, turn it on from the `docs/` folder on `main`. Then the privacy URL is https://keremsek99-wq.github.io/prior/privacy.html and the support URL is https://keremsek99-wq.github.io/prior/support.html. They do not resolve before that.
