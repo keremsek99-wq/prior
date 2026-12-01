@@ -27,7 +27,7 @@ struct RootView: View {
             NightResultsView(record: record) { store.finishRecovery() }
         } else if let record = store.pending {
             if let bet = record.nextUnreported {
-                NightReportView(record: record, bet: bet, title: "Dün ne oldu?")
+                NightReportView(record: record, bet: bet, title: "Dün ne oldu?", yesterday: true)
             } else {
                 ProgressView()
             }

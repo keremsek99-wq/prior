@@ -73,6 +73,12 @@ public struct Question: Codable, Equatable, Identifiable, Sendable {
         self.recap = recap
     }
 
+    /// Night wording for a day that is closed late: "Bugün ..." becomes "Dün ...".
+    public func recap(yesterday: Bool) -> String {
+        guard yesterday, recap.hasPrefix("Bugün ") else { return recap }
+        return "Dün " + recap.dropFirst("Bugün ".count)
+    }
+
     public var metric: Metric? {
         if case let .measured(metric, _) = kind { return metric }
         return nil

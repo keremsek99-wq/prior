@@ -195,6 +195,13 @@ final class PriorCoreTests: XCTestCase {
         XCTAssertEqual(Deck.threshold(for: .exerciseMinutes, history: [10, 22, 31, 40, 60]), 30)
     }
 
+    func testRecapForYesterday() {
+        let question = Question.measured(.steps, threshold: 8000)
+        XCTAssertEqual(question.recap(yesterday: false), "Bugün 8.000 adımı geçtin mi?")
+        XCTAssertEqual(question.recap(yesterday: true), "Dün 8.000 adımı geçtin mi?")
+        XCTAssertTrue(QuestionBank.all.allSatisfy { $0.recap(yesterday: true).hasPrefix("Dün ") })
+    }
+
     func testBankIsWellFormed() {
         let ids = QuestionBank.all.map { $0.id }
         XCTAssertEqual(Set(ids).count, ids.count)

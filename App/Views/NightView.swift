@@ -42,10 +42,14 @@ struct NightReportView: View {
     @EnvironmentObject private var store: AppStore
     @Environment(\.palette) private var palette
 
-    init(record: DayRecord, bet: Bet, title: String) {
+    /// True when a skipped night is being closed the next day.
+    let yesterday: Bool
+
+    init(record: DayRecord, bet: Bet, title: String, yesterday: Bool = false) {
         self.record = record
         self.bet = bet
         self.title = title
+        self.yesterday = yesterday
     }
 
     var body: some View {
@@ -65,7 +69,7 @@ struct NightReportView: View {
             SwipeCard(graded: false) { right, _ in
                 store.report(dayKey: record.dayKey, betID: bet.id, happened: right)
             } content: { tier, right in
-                ReportCardFace(question: bet.question, active: tier != nil, right: right)
+                ReportCardFace(text: bet.question.recap(yesterday: yesterday), measured: bet.question.isMeasured, active: tier != nil, right: right)
             }
             .id(bet.id)
             .accessibilityElement(children: .combine)
@@ -89,21 +93,22 @@ struct NightReportView: View {
 }
 
 private struct ReportCardFace: View {
-    let question: Question
+    let text: String
+    let measured: Bool
     let active: Bool
     let right: Bool
     @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            Text(question.recap)
+            Text(text)
                 .font(PriorFont.title)
             Spacer(minLength: Space.s4)
             if active {
                 Text(right ? "Oldu" : "Olmadı")
                     .font(PriorFont.stake)
             }
-            Text(question.isMeasured ? "Önce sen söyle. Sonra telefon söyleyecek." : "Bahsini sonra göreceksin.")
+            Text(measured ? "Önce sen söyle. Sonra telefon söyleyecek." : "Bahsini sonra göreceksin.")
                 .font(PriorFont.caption)
         }
         .foregroundStyle(active ? palette.ground : palette.ink)
@@ -159,7 +164,7 @@ struct NightResultsView: View {
 
                 VStack(spacing: Space.s2) {
                     ForEach(bets) { bet in
-                        RevealCardView(bet: bet, isOpen: opened.contains(bet.id)) {
+                        RevealCardView(bet: bet, isOpen: opened.contains(bet.id), yesterday: onContinue != nil) {
                             guard !opened.contains(bet.id) else { return }
                             Haptics.result(hit: bet.result?.hit == true)
                             withAnimation(.easeOut(duration: 0.25)) {
@@ -204,8 +209,16 @@ struct NightResultsView: View {
 struct RevealCardView: View {
     let bet: Bet
     let isOpen: Bool
+    let yesterday: Bool
     let onTap: () -> Void
     @Environment(\.palette) private var palette
+
+    init(bet: Bet, isOpen: Bool, yesterday: Bool = false, onTap: @escaping () -> Void) {
+        self.bet = bet
+        self.isOpen = isOpen
+        self.yesterday = yesterday
+        self.onTap = onTap
+    }
 
     var body: some View {
         Button(action: onTap) {
@@ -243,7 +256,7 @@ struct RevealCardView: View {
     private func open(_ result: BetResult) -> some View {
         let tone = result.hit ? palette.hit : palette.miss
         return VStack(alignment: .leading, spacing: Space.s2) {
-            Text(bet.question.recap)
+            Text(bet.question.recap(yesterday: yesterday))
                 .font(PriorFont.cardTitle)
                 .foregroundStyle(palette.ink)
             Text(detail(result))
