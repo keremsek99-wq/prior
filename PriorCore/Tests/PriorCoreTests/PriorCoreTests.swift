@@ -87,8 +87,87 @@ final class PriorCoreTests: XCTestCase {
         XCTAssertEqual(exact.result?.hit, true)
 
         // Without a measurement a measured bet stays open, whatever the user claims.
+        // `settled(actual:)` is "not read yet". A finished read that came back empty is `settled(reading:)`.
         let open = Bet(question: question, answerYes: true, confidence: 70, claim: true).settled(actual: nil)
         XCTAssertNil(open.result)
+    }
+
+    /// No HealthKit reading is not a zero. A real zero still settles, and the phone still decides.
+    func testMissingMeasurementIsNotScoredAsZero() {
+        let measured = Question.measured(.steps, threshold: 8000)
+        let reported = QuestionBank.all[0]
+
+        let unread = Bet(question: measured, answerYes: true, confidence: 97, claim: true)
+            .settled(reading: nil)
+        XCTAssertEqual(unread.result?.unmeasured, true)
+        XCTAssertNil(unread.result?.actual)
+        XCTAssertNil(unread.result?.claimMatched)
+        XCTAssertEqual(unread.result?.points, 0)
+        XCTAssertTrue(unread.question.isMeasured)
+
+        // The same claim against a real zero is a scored miss, and the report is checked.
+        let zero = Bet(question: measured, answerYes: true, confidence: 97, claim: true)
+            .settled(reading: 0)
+        XCTAssertEqual(zero.result?.unmeasured, false)
+        XCTAssertEqual(zero.result?.actual, 0)
+        XCTAssertEqual(zero.result?.happened, false)
+        XCTAssertEqual(zero.result?.hit, false)
+        XCTAssertEqual(zero.result?.claimMatched, false)
+        XCTAssertEqual(zero.result?.points, Scoring.points(confidence: 97, hit: false))
+
+        // An honest report of a real zero agrees with the phone; points still come from the measurement.
+        let honestZero = Bet(question: measured, answerYes: false, confidence: 70, claim: false)
+            .settled(reading: 0)
+        XCTAssertEqual(honestZero.result?.happened, false)
+        XCTAssertEqual(honestZero.result?.hit, true)
+        XCTAssertEqual(honestZero.result?.claimMatched, true)
+        XCTAssertEqual(honestZero.result?.points, 64)
+
+        // Self-reported cards ignore the reading and keep using the claim.
+        let told = Bet(question: reported, answerYes: true, confidence: 70, claim: true)
+            .settled(reading: nil)
+        XCTAssertEqual(told.result?.unmeasured, false)
+        XCTAssertEqual(told.result?.hit, true)
+        XCTAssertEqual(told.result?.points, 64)
+        XCTAssertNil(told.result?.actual)
+
+        let record = DayRecord(
+            dayKey: "2026-05-01",
+            dayStart: date(2026, 5, 1, 0),
+            questions: [measured, reported],
+            bets: [unread, told]
+        )
+        XCTAssertTrue(record.isResolved)
+        XCTAssertEqual(record.net, 64)
+        XCTAssertEqual(record.hits, 1)
+        XCTAssertEqual(record.scoredCount, 1)
+        XCTAssertEqual(Calibration.kasa([record]), 64)
+        XCTAssertEqual(Calibration.score([record]), Calibration.score([selfDay(1, confidence: 70, hit: true)]))
+        XCTAssertNil(Calibration.trust([record]))
+        XCTAssertTrue(Deck.history(from: [record]).isEmpty)
+
+        // Five honest phone checks stay at 100 even if another night could not be measured.
+        // Treated as zero, that night's "it happened" claim would be a mismatch.
+        let honest = (1...5).map { day($0, confidence: 70, hit: true, claim: true) }
+        let gap = DayRecord(
+            dayKey: "2026-01-20",
+            dayStart: date(2026, 1, 20, 0),
+            questions: [measured],
+            bets: [unread]
+        )
+        XCTAssertEqual(Calibration.trust(honest), 100)
+        XCTAssertEqual(Calibration.trust(honest + [gap]), 100)
+        XCTAssertEqual(
+            Calibration.score(honest, source: .measured),
+            Calibration.score(honest + [gap], source: .measured)
+        )
+    }
+
+    func testLegacyResultDecodesAsMeasured() {
+        let json = #"{"happened":true,"actual":9104,"hit":true,"points":64,"claimMatched":null}"#.data(using: .utf8)!
+        let result = try? JSONDecoder().decode(BetResult.self, from: json)
+        XCTAssertEqual(result?.unmeasured, false)
+        XCTAssertEqual(result?.actual, 9104)
     }
 
     func testClaimNeverChangesAMeasuredResult() {
@@ -172,6 +251,40 @@ final class PriorCoreTests: XCTestCase {
         XCTAssertEqual(DayClock.secondsUntilNight(from: date(2026, 3, 10, 15, 46), calendar: calendar), 6 * 3600 + 14 * 60)
         XCTAssertEqual(DayClock.secondsUntilNight(from: date(2026, 3, 10, 23, 0), calendar: calendar), 0)
         XCTAssertEqual(DayClock.clockString(seconds: 22449), "06:14:09")
+    }
+
+    /// 22:00 is scheduled only for a day whose bets still need a night report.
+    func testNightReminderFiresOnlyWhenAReportIsStillDue() {
+        let questions = Deck.build(dayIndex: 0, days: [])
+        let start = date(2026, 4, 2, 0)
+        var day = DayRecord(dayKey: "2026-04-02", dayStart: start, questions: questions)
+        let morning = date(2026, 4, 2, 9)
+        let expected = date(2026, 4, 2, 22)
+
+        XCTAssertNil(Reminders.nightFireDate(for: nil, now: morning, calendar: calendar))
+        // Questions dealt, but no bets placed.
+        XCTAssertNil(Reminders.nightFireDate(for: day, now: morning, calendar: calendar))
+
+        // A partial morning is not a night to report.
+        day.bets = [Bet(question: questions[0], answerYes: true, confidence: 70)]
+        XCTAssertNil(Reminders.nightFireDate(for: day, now: morning, calendar: calendar))
+
+        day.bets = questions.map { Bet(question: $0, answerYes: true, confidence: 70) }
+        XCTAssertEqual(Reminders.nightFireDate(for: day, now: morning, calendar: calendar), expected)
+
+        // One card still open: the reminder stays.
+        for index in day.bets.indices.dropLast() { day.bets[index].claim = false }
+        XCTAssertEqual(Reminders.nightFireDate(for: day, now: morning, calendar: calendar), expected)
+
+        // The night report is done: nothing to fire.
+        day.bets[day.bets.count - 1].claim = true
+        XCTAssertNil(Reminders.nightFireDate(for: day, now: morning, calendar: calendar))
+
+        // 22:00 has already passed, so there is nothing left to schedule.
+        var pending = DayRecord(dayKey: "2026-04-02", dayStart: start, questions: questions)
+        pending.bets = questions.map { Bet(question: $0, answerYes: true, confidence: 70) }
+        XCTAssertNil(Reminders.nightFireDate(for: pending, now: date(2026, 4, 2, 22), calendar: calendar))
+        XCTAssertNil(Reminders.nightFireDate(for: pending, now: date(2026, 4, 2, 23, 15), calendar: calendar))
     }
 
     func testTheme() {

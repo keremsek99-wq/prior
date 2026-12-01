@@ -74,6 +74,10 @@ final class AppStore: ObservableObject {
     func start() async {
         prepareToday()
         await settleIfNeeded()
+        // Drops a previously repeating 22:00 reminder when today has nothing to report.
+        if !isDemo, UserDefaults.standard.bool(forKey: Self.notificationKey) {
+            await Notifier.sync(day: today, now: now, calendar: calendar, requestPermission: false)
+        }
     }
 
     /// Called once a second by the root view.
@@ -113,11 +117,14 @@ final class AppStore: ObservableObject {
         days[index].bets.append(Bet(question: question, answerYes: answerYes, confidence: tier.confidence))
         save()
 
-        // Ask for notifications once, right after the first full set of bets, not at launch.
-        if days[index].isComplete, !isDemo, !UserDefaults.standard.bool(forKey: Self.notificationKey) {
-            UserDefaults.standard.set(true, forKey: Self.notificationKey)
-            Task { await Notifier.requestAndSchedule() }
-        }
+        // Ask once, after the first full set of bets. Every later full set only refreshes 22:00.
+        guard days[index].isComplete, !isDemo else { return }
+        let ask = !UserDefaults.standard.bool(forKey: Self.notificationKey)
+        if ask { UserDefaults.standard.set(true, forKey: Self.notificationKey) }
+        let day = days[index]
+        let moment = now
+        let activeCalendar = calendar
+        Task { await Notifier.sync(day: day, now: moment, calendar: activeCalendar, requestPermission: ask) }
     }
 
     // MARK: Night
@@ -130,6 +137,13 @@ final class AppStore: ObservableObject {
         save()
         if needsSettling {
             Task { await settleIfNeeded() }
+        }
+        // Reporting the last card means 22:00 no longer has anything to ask.
+        if !isDemo, UserDefaults.standard.bool(forKey: Self.notificationKey) {
+            let day = today
+            let moment = now
+            let activeCalendar = calendar
+            Task { await Notifier.sync(day: day, now: moment, calendar: activeCalendar, requestPermission: false) }
         }
     }
 
@@ -157,9 +171,9 @@ final class AppStore: ObservableObject {
         var settled: [Bet] = []
         for bet in record.bets {
             if let metric = bet.question.metric {
-                // No data is treated as zero. Known gap: a denied permission looks the same as an idle day.
-                let actual = await health.total(metric, from: record.dayStart, to: end) ?? 0
-                settled.append(bet.settled(actual: actual))
+                // nil is an empty or unreadable measurement, not a zero.
+                let reading = await health.total(metric, from: record.dayStart, to: end)
+                settled.append(bet.settled(reading: reading))
             } else {
                 settled.append(bet.settled(actual: nil))
             }

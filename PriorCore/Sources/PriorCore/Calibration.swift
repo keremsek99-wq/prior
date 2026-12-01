@@ -47,7 +47,8 @@ public enum Calibration {
 
     private static func recentBets(_ days: [DayRecord], source: BetSource) -> [Bet] {
         settledDays(days).suffix(scoreWindowDays).flatMap { $0.bets }.filter { bet in
-            guard bet.result != nil else { return false }
+            // A missing reading is closed, but it is not an outcome and not a trust check.
+            guard let result = bet.result, !result.unmeasured else { return false }
             switch source {
             case .all: return true
             case .measured: return bet.question.isMeasured

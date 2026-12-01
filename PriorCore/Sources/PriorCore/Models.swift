@@ -120,20 +120,51 @@ public struct Question: Codable, Equatable, Identifiable, Sendable {
 
 public struct BetResult: Codable, Equatable, Sendable {
     /// What actually happened (measured, or as reported).
+    /// Meaningless when `unmeasured` is true: there was no outcome to score.
     public let happened: Bool
-    /// Measured value; nil for self-reported questions.
+    /// Measured value; nil for self-reported questions and for a missing reading.
     public let actual: Double?
     public let hit: Bool
     public let points: Int
     /// Measured questions only: did the user's night report agree with the phone?
+    /// Nil when the phone had no reading, so the claim is not a trust check.
     public let claimMatched: Bool?
+    /// The phone had no reading for a measured bet. The bet is closed and unscored.
+    /// A real measurement of zero is not this: that still has `actual == 0` and points.
+    public let unmeasured: Bool
 
-    public init(happened: Bool, actual: Double?, hit: Bool, points: Int, claimMatched: Bool?) {
+    public init(happened: Bool, actual: Double?, hit: Bool, points: Int, claimMatched: Bool?, unmeasured: Bool = false) {
         self.happened = happened
         self.actual = actual
         self.hit = hit
         self.points = points
         self.claimMatched = claimMatched
+        self.unmeasured = unmeasured
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case happened, actual, hit, points, claimMatched, unmeasured
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        happened = try container.decode(Bool.self, forKey: .happened)
+        actual = try container.decodeIfPresent(Double.self, forKey: .actual)
+        hit = try container.decode(Bool.self, forKey: .hit)
+        points = try container.decode(Int.self, forKey: .points)
+        claimMatched = try container.decodeIfPresent(Bool.self, forKey: .claimMatched)
+        // Saves from before this flag existed are ordinary scored results.
+        unmeasured = try container.decodeIfPresent(Bool.self, forKey: .unmeasured) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(happened, forKey: .happened)
+        try container.encodeIfPresent(actual, forKey: .actual)
+        try container.encode(hit, forKey: .hit)
+        try container.encode(points, forKey: .points)
+        try container.encodeIfPresent(claimMatched, forKey: .claimMatched)
+        try container.encode(unmeasured, forKey: .unmeasured)
     }
 }
 
@@ -167,6 +198,7 @@ public struct Bet: Codable, Equatable, Identifiable, Sendable {
 
     /// Settles the bet. Measured questions need the measured value and ignore the claim for scoring;
     /// self-reported questions need the claim. Returns the bet unchanged if it cannot be settled yet.
+    /// Passing nil for a measured bet means "not read yet", not "no data".
     public func settled(actual: Double?) -> Bet {
         let happened: Bool
         var matched: Bool? = nil
@@ -194,6 +226,26 @@ public struct Bet: Codable, Equatable, Identifiable, Sendable {
         )
         return copy
     }
+
+    /// Night settlement against one phone reading.
+    /// For a measured bet, nil means the phone had no data: the bet closes unmeasured and is not
+    /// scored as zero. A reading of 0 is real and scores. Self-reported bets ignore the reading.
+    public func settled(reading: Double?) -> Bet {
+        guard question.isMeasured else { return settled(actual: nil) }
+        guard let reading else {
+            var copy = self
+            copy.result = BetResult(
+                happened: false,
+                actual: nil,
+                hit: false,
+                points: 0,
+                claimMatched: nil,
+                unmeasured: true
+            )
+            return copy
+        }
+        return settled(actual: reading)
+    }
 }
 
 public struct DayRecord: Codable, Equatable, Identifiable, Sendable {
@@ -217,8 +269,16 @@ public struct DayRecord: Codable, Equatable, Identifiable, Sendable {
     /// All night reports given.
     public var isReported: Bool { isComplete && bets.allSatisfy { $0.claim != nil } }
     public var isResolved: Bool { isComplete && bets.allSatisfy { $0.result != nil } }
-    public var net: Int { bets.reduce(0) { $0 + ($1.result?.points ?? 0) } }
-    public var hits: Int { bets.filter { $0.result?.hit == true }.count }
+    /// Points from scored bets. A missing reading adds nothing.
+    public var net: Int {
+        bets.reduce(0) { partial, bet in
+            guard let result = bet.result, !result.unmeasured else { return partial }
+            return partial + result.points
+        }
+    }
+    public var hits: Int { bets.filter { $0.result?.hit == true && $0.result?.unmeasured != true }.count }
+    /// Bets that were scored. Unmeasured cards are closed but not part of the night's tally.
+    public var scoredCount: Int { bets.filter { $0.result.map { !$0.unmeasured } ?? false }.count }
 
     public var nextQuestion: Question? {
         let answered = Set(bets.map { $0.id })

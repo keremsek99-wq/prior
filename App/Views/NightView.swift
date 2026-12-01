@@ -153,7 +153,7 @@ struct NightResultsView: View {
                         .font(PriorFont.label)
                         .foregroundStyle(palette.ink)
                     Spacer()
-                    Text("\(onContinue == nil ? "bu gece" : "dün") \(Format.signed(record.net)) · \(record.hits)/\(record.bets.count)")
+                    Text(nightLine)
                         .font(PriorFont.data)
                         .foregroundStyle(palette.muted)
                 }
@@ -166,7 +166,11 @@ struct NightResultsView: View {
                     ForEach(bets) { bet in
                         RevealCardView(bet: bet, isOpen: opened.contains(bet.id), yesterday: onContinue != nil) {
                             guard !opened.contains(bet.id) else { return }
-                            Haptics.result(hit: bet.result?.hit == true)
+                            if bet.result?.unmeasured == true {
+                                Haptics.commit()
+                            } else {
+                                Haptics.result(hit: bet.result?.hit == true)
+                            }
                             withAnimation(.easeOut(duration: 0.25)) {
                                 _ = opened.insert(bet.id)
                             }
@@ -202,6 +206,13 @@ struct NightResultsView: View {
                 opened = Set(record.bets.map { $0.id })
             }
         }
+    }
+
+    /// Unmeasured cards are closed but not part of the hit tally, so a missing reading is not a miss.
+    private var nightLine: String {
+        let when = onContinue == nil ? "bu gece" : "dün"
+        guard record.scoredCount > 0 else { return "\(when) puan yok" }
+        return "\(when) \(Format.signed(record.net)) · \(record.hits)/\(record.scoredCount)"
     }
 }
 
@@ -245,15 +256,49 @@ struct RevealCardView: View {
         .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(palette.card(bet.tier)))
     }
 
+    private var claimText: String {
+        bet.claim.map { $0 ? "oldu" : "olmadı" } ?? "–"
+    }
+
     private func detail(_ result: BetResult) -> String {
+        if result.unmeasured {
+            return "Bahsin: \(bet.summary) · Sen: \(claimText) · Telefon ölçemedi."
+        }
         guard let metric = bet.question.metric, let actual = result.actual else {
             return "Bahsin: \(bet.summary) · Sen: \(result.happened ? "oldu" : "olmadı")"
         }
-        let claim = bet.claim.map { $0 ? "oldu" : "olmadı" } ?? "–"
-        return "Bahsin: \(bet.summary) · Sen: \(claim) · Telefon: \(metric.describe(actual))"
+        return "Bahsin: \(bet.summary) · Sen: \(claimText) · Telefon: \(metric.describe(actual))"
     }
 
+    @ViewBuilder
     private func open(_ result: BetResult) -> some View {
+        if result.unmeasured {
+            unmeasured(result)
+        } else {
+            scored(result)
+        }
+    }
+
+    /// No phone reading. The card closes without a number, a hit, or points.
+    private func unmeasured(_ result: BetResult) -> some View {
+        VStack(alignment: .leading, spacing: Space.s2) {
+            Text(bet.question.recap(yesterday: yesterday))
+                .font(PriorFont.cardTitle)
+                .foregroundStyle(palette.ink)
+            Text(detail(result))
+                .font(PriorFont.data)
+                .foregroundStyle(palette.muted)
+            Text("Ölçüm olmadığı için puan verilmedi.")
+                .font(PriorFont.caption)
+                .foregroundStyle(palette.ink)
+        }
+        .padding(Space.s6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(palette.surface))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(palette.hairline, lineWidth: 1))
+    }
+
+    private func scored(_ result: BetResult) -> some View {
         let tone = result.hit ? palette.hit : palette.miss
         return VStack(alignment: .leading, spacing: Space.s2) {
             Text(bet.question.recap(yesterday: yesterday))
