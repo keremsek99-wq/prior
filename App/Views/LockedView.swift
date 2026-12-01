@@ -46,6 +46,12 @@ struct LockedView: View {
                     .font(PriorFont.body)
                     .foregroundStyle(palette.muted)
                     .padding(.top, Space.s2)
+                if bets.contains(where: \.doubled) {
+                    Text("Bir kart bu haftanın çiftesi.")
+                        .font(PriorFont.caption)
+                        .foregroundStyle(palette.ink)
+                        .padding(.top, Space.s2)
+                }
                 Text(DayClock.clockString(seconds: store.secondsUntilNight))
                     .font(PriorFont.data)
                     .foregroundStyle(palette.ink)

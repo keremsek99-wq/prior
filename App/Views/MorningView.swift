@@ -52,6 +52,20 @@ struct MorningView: View {
                 .font(PriorFont.data)
                 .foregroundStyle(palette.muted)
                 .frame(height: 44)
+
+                if store.doubleAvailable {
+                    Button(store.doubleArmed ? "Çift açık" : "Bu haftanın çiftesi") {
+                        store.toggleWeeklyDouble()
+                    }
+                    .font(PriorFont.label)
+                    .foregroundStyle(palette.ink)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                } else {
+                    Text("Bu haftanın çiftesi kullanıldı.")
+                        .font(PriorFont.caption)
+                        .foregroundStyle(palette.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
             .padding(.horizontal, Space.s4)
             .padding(.bottom, Space.s4)

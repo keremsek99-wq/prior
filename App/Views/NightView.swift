@@ -324,9 +324,16 @@ struct RevealCardView: View {
                         .foregroundStyle(tone)
                 }
                 Spacer()
-                Text(Format.signed(result.points))
-                    .font(PriorFont.stake)
-                    .foregroundStyle(palette.ink)
+                VStack(alignment: .trailing, spacing: 0) {
+                    if bet.doubled {
+                        Text("Çift")
+                            .font(PriorFont.caption)
+                            .foregroundStyle(palette.muted)
+                    }
+                    Text(Format.signed(result.points))
+                        .font(PriorFont.stake)
+                        .foregroundStyle(palette.ink)
+                }
             }
             .padding(.top, Space.s2)
         }

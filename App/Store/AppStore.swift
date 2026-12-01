@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import WidgetKit
 import PriorCore
 
 /// Single source of truth: the day records, the clock, and everything derived from them.
@@ -7,7 +8,10 @@ import PriorCore
 final class AppStore: ObservableObject {
     @Published private(set) var days: [DayRecord]
     @Published private(set) var now: Date
+    @Published private(set) var needsIntro: Bool
     @Published private(set) var needsPermission: Bool
+    /// The morning card the user has armed as this week's double. One bet, then it clears.
+    @Published var doubleArmed = false
     @Published private(set) var isSettling = false
     /// Set when a skipped night has just been closed, so its results are shown before moving on.
     @Published private(set) var recoveredKey: String?
@@ -19,6 +23,7 @@ final class AppStore: ObservableObject {
     /// nil in demo mode: nothing is written to disk.
     private let fileURL: URL?
 
+    private static let introKey = "hasSeenIntro"
     private static let permissionKey = "hasAskedHealth"
     private static let notificationKey = "hasAskedNotifications"
 
@@ -27,6 +32,7 @@ final class AppStore: ObservableObject {
         days: [DayRecord],
         fixedNow: Date? = nil,
         fileURL: URL? = nil,
+        needsIntro: Bool = false,
         needsPermission: Bool = false,
         calendar: Calendar = .current
     ) {
@@ -35,8 +41,14 @@ final class AppStore: ObservableObject {
         self.fixedNow = fixedNow
         self.now = fixedNow ?? Date()
         self.fileURL = fileURL
+        self.needsIntro = needsIntro
         self.needsPermission = needsPermission
         self.calendar = calendar
+    }
+
+    var doubleAvailable: Bool {
+        guard let start = today?.dayStart else { return false }
+        return WeeklyDouble.isAvailable(in: days, on: start, calendar: calendar)
     }
 
     // MARK: Derived state
@@ -78,6 +90,7 @@ final class AppStore: ObservableObject {
         if !isDemo, UserDefaults.standard.bool(forKey: Self.notificationKey) {
             await Notifier.sync(day: today, now: now, calendar: calendar, requestPermission: false)
         }
+        publishBoard()
     }
 
     /// Called once a second by the root view.
@@ -90,10 +103,23 @@ final class AppStore: ObservableObject {
         }
     }
 
+    func finishIntro() {
+        UserDefaults.standard.set(true, forKey: Self.introKey)
+        needsIntro = false
+    }
+
     func grantPermission() async {
         await health.requestAccess()
         UserDefaults.standard.set(true, forKey: Self.permissionKey)
         needsPermission = false
+    }
+
+    func toggleWeeklyDouble() {
+        guard doubleAvailable else {
+            doubleArmed = false
+            return
+        }
+        doubleArmed.toggle()
     }
 
     // MARK: Morning
@@ -114,7 +140,14 @@ final class AppStore: ObservableObject {
     func placeBet(on question: Question, answerYes: Bool, tier: WeightTier) {
         guard let index = days.firstIndex(where: { $0.dayKey == todayKey }) else { return }
         guard !days[index].bets.contains(where: { $0.id == question.id }) else { return }
-        days[index].bets.append(Bet(question: question, answerYes: answerYes, confidence: tier.confidence))
+        let useDouble = doubleArmed && WeeklyDouble.isAvailable(in: days, on: days[index].dayStart, calendar: calendar)
+        days[index].bets.append(Bet(
+            question: question,
+            answerYes: answerYes,
+            confidence: tier.confidence,
+            doubled: useDouble
+        ))
+        if useDouble { doubleArmed = false }
         save()
 
         // Ask once, after the first full set of bets. Every later full set only refreshes 22:00.
@@ -195,6 +228,7 @@ final class AppStore: ObservableObject {
     }
 
     private func save() {
+        publishBoard()
         guard let fileURL = fileURL else { return }
         do {
             let data = try JSONEncoder().encode(days)
@@ -202,6 +236,11 @@ final class AppStore: ObservableObject {
         } catch {
             print("PRIOR: could not save days: \(error)")
         }
+    }
+
+    private func publishBoard() {
+        BoardStore.write(Board.describe(days: days, now: now, calendar: calendar))
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private static func load(from url: URL) -> [DayRecord] {
@@ -222,11 +261,13 @@ final class AppStore: ObservableObject {
         let url = folder.appendingPathComponent("prior-days.json")
 
         let provider: HealthProvider = HealthKitProvider.isAvailable ? HealthKitProvider() : MockHealthProvider()
+        let askedHealth = defaults.bool(forKey: permissionKey)
         return AppStore(
             health: provider,
             days: load(from: url),
             fileURL: url,
-            needsPermission: !defaults.bool(forKey: permissionKey)
+            needsIntro: !askedHealth && !defaults.bool(forKey: introKey),
+            needsPermission: !askedHealth
         )
     }
 }

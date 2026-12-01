@@ -4,7 +4,7 @@
 set -euo pipefail
 
 APP="build/Build/Products/Debug-iphonesimulator/Prior.app"
-BUNDLE_ID="app.prior.ios"
+BUNDLE_ID="com.keremsekerci.prior"
 OUT="shots"
 
 if [ ! -d "$APP" ]; then

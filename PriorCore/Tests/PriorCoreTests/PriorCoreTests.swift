@@ -253,6 +253,61 @@ final class PriorCoreTests: XCTestCase {
         XCTAssertEqual(DayClock.clockString(seconds: 22449), "06:14:09")
     }
 
+    func testNextWindowChange() {
+        XCTAssertEqual(DayClock.nextWindowChange(after: date(2026, 4, 6, 6, 30), calendar: calendar), date(2026, 4, 6, 7))
+        XCTAssertEqual(DayClock.nextWindowChange(after: date(2026, 4, 6, 10), calendar: calendar), date(2026, 4, 6, 12))
+        XCTAssertEqual(DayClock.nextWindowChange(after: date(2026, 4, 6, 12), calendar: calendar), date(2026, 4, 6, 22))
+        XCTAssertEqual(DayClock.nextWindowChange(after: date(2026, 4, 6, 22), calendar: calendar), date(2026, 4, 7, 7))
+    }
+
+    func testWeeklyDoubleIsOncePerMondayWeek() {
+        let sunday = date(2026, 4, 5, 15)
+        let monday = date(2026, 4, 6, 0)
+        let wednesday = date(2026, 4, 8, 0)
+        let nextMonday = date(2026, 4, 13, 0)
+        XCTAssertNotEqual(WeeklyDouble.weekKey(for: sunday, calendar: calendar), WeeklyDouble.weekKey(for: monday, calendar: calendar))
+        XCTAssertEqual(WeeklyDouble.weekKey(for: monday, calendar: calendar), WeeklyDouble.weekKey(for: wednesday, calendar: calendar))
+        XCTAssertNotEqual(WeeklyDouble.weekKey(for: monday, calendar: calendar), WeeklyDouble.weekKey(for: nextMonday, calendar: calendar))
+
+        let question = QuestionBank.all[0]
+        let doubled = Bet(question: question, answerYes: true, confidence: 70, doubled: true, claim: true).settled(actual: nil)
+        XCTAssertEqual(doubled.result?.points, 128)
+
+        let used = DayRecord(dayKey: "2026-04-06", dayStart: monday, questions: [question], bets: [doubled])
+        XCTAssertFalse(WeeklyDouble.isAvailable(in: [used], on: wednesday, calendar: calendar))
+        XCTAssertTrue(WeeklyDouble.isAvailable(in: [used], on: nextMonday, calendar: calendar))
+
+        let plain = Bet(question: question, answerYes: true, confidence: 70)
+        let quiet = DayRecord(dayKey: "2026-04-06", dayStart: monday, questions: [question], bets: [plain])
+        XCTAssertTrue(WeeklyDouble.isAvailable(in: [quiet], on: wednesday, calendar: calendar))
+        XCTAssertTrue(WeeklyDouble.isAvailable(in: [], on: monday, calendar: calendar))
+    }
+
+    func testBoardFollowsTheWindow() {
+        let morning = Board.describe(days: [], now: date(2026, 4, 6, 9), calendar: calendar)
+        XCTAssertEqual(morning.phase, .morning)
+        XCTAssertEqual(morning.headline, "Sabah")
+        XCTAssertEqual(morning.detail, "0/5")
+        XCTAssertTrue(morning.isDaytime)
+
+        let questions = [Question.measured(.steps, threshold: 8000)]
+        let openBets = [Bet(question: questions[0], answerYes: true, confidence: 70)]
+        let lockedDay = DayRecord(dayKey: "2026-04-06", dayStart: date(2026, 4, 6, 0), questions: questions, bets: openBets)
+        let locked = Board.describe(days: [lockedDay], now: date(2026, 4, 6, 15), calendar: calendar)
+        XCTAssertEqual(locked.phase, .locked)
+        XCTAssertEqual(locked.detail, "Sonuç 22:00")
+
+        let night = Board.describe(days: [lockedDay], now: date(2026, 4, 6, 22, 30), calendar: calendar)
+        XCTAssertEqual(night.phase, .night)
+        XCTAssertEqual(night.detail, "Rapor bekliyor")
+        XCTAssertFalse(night.isDaytime)
+
+        let settled = day(10, confidence: 70, hit: true, claim: true)
+        let scored = Board.describe(days: [settled], now: date(2026, 1, 10, 23), calendar: calendar)
+        XCTAssertEqual(scored.detail, "64")
+        XCTAssertEqual(scored.kasa, 64)
+    }
+
     /// 22:00 is scheduled only for a day whose bets still need a night report.
     func testNightReminderFiresOnlyWhenAReportIsStillDue() {
         let questions = Deck.build(dayIndex: 0, days: [])

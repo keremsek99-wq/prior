@@ -43,6 +43,22 @@ public enum DayClock {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    /// The next time the window changes: 07:00, 12:00 or 22:00.
+    public static func nextWindowChange(after date: Date, calendar: Calendar) -> Date {
+        let start = calendar.startOfDay(for: date)
+        var marks: [Date] = []
+        for hour in [morningOpenHour, bettingCloseHour, nightOpenHour] {
+            if let mark = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: start) {
+                marks.append(mark)
+            }
+        }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: start),
+           let morning = calendar.date(bySettingHour: morningOpenHour, minute: 0, second: 0, of: tomorrow) {
+            marks.append(morning)
+        }
+        return marks.first { $0 > date } ?? date.addingTimeInterval(3600)
+    }
+
     /// Seconds until tonight's reveal; 0 once the night window is open.
     public static func secondsUntilNight(from date: Date, calendar: Calendar) -> Int {
         let hour = calendar.component(.hour, from: date)
