@@ -51,23 +51,35 @@ enum DemoData {
         var bets: [Bet] = []
 
         for (offset, question) in questions.enumerated() {
-            let tier = tiers[(seed + offset) % tiers.count]
-            let answerYes = (seed + offset) % 3 != 0
-            var bet = Bet(question: question, answerYes: answerYes, confidence: tier.confidence)
+            var tier = tiers[(seed + offset) % tiers.count]
+            var answerYes = (seed + offset) % 3 != 0
+            var claim: Bool? = nil
+            var actual: Double? = nil
 
             if phase == .settled {
+                // The sample user is right about three bets in four, and less sure when wrong.
+                let right = (seed + offset) % 4 != 0
+                if !right { tier = seed % 2 == 0 ? .w50 : .w70 }
+
+                let happened: Bool
                 if let metric = question.metric, let threshold = question.threshold {
                     // Past days wander around the threshold; today uses the mock provider's values.
                     let factor = 0.6 + 0.1 * Double((seed * 3 + offset) % 9)
-                    let actual = seed == 0 ? (health.values[metric] ?? 0) : threshold * factor
-                    let happened = actual >= threshold
+                    let value = seed == 0 ? (health.values[metric] ?? 0) : threshold * factor
+                    actual = value
+                    happened = value >= threshold
                     // Every fourth day the report is rosier than the measurement.
-                    bet.claim = seed % 4 == 0 ? true : happened
-                    bet = bet.settled(actual: actual)
+                    claim = seed % 4 == 0 ? true : happened
                 } else {
-                    bet.claim = (seed + 2 * offset) % 5 != 0
-                    bet = bet.settled(actual: nil)
+                    happened = (seed + 2 * offset) % 5 != 0
+                    claim = happened
                 }
+                answerYes = right ? happened : !happened
+            }
+
+            var bet = Bet(question: question, answerYes: answerYes, confidence: tier.confidence, claim: claim)
+            if phase == .settled {
+                bet = bet.settled(actual: actual)
             }
             bets.append(bet)
         }

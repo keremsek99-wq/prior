@@ -31,19 +31,25 @@ xcrun simctl bootstatus "$UDID" -b
 xcrun simctl install "$UDID" "$APP"
 mkdir -p "$OUT"
 
+# shoot <file name> <status bar time> <demo state> [extra launch arguments...]
 shoot() {
-  local state="$1" time="$2"
+  local name="$1" time="$2" state="$3"
+  shift 3
   xcrun simctl status_bar "$UDID" override --time "$time" || true
-  xcrun simctl launch "$UDID" "$BUNDLE_ID" -demoState "$state"
+  xcrun simctl launch "$UDID" "$BUNDLE_ID" -demoState "$state" "$@"
   sleep 6
-  xcrun simctl io "$UDID" screenshot "$OUT/$state.png"
+  xcrun simctl io "$UDID" screenshot "$OUT/$name.png"
   xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
 }
 
-shoot morning 07:30
-shoot locked 15:46
-shoot report 22:04
-shoot night 22:04
+shoot morning 07:30 morning
+shoot morning-yes-70 07:30 morning -demoDrag 0.35
+shoot morning-no-97 07:30 morning -demoDrag 0.62 -demoLeft YES
+shoot locked 15:46 locked
+shoot report 22:04 report
+shoot report-yes 22:04 report -demoDrag 0.4
+shoot night 22:04 night
+shoot night-open 22:04 night -demoOpen YES
 
 xcrun simctl shutdown "$UDID" || true
 ls -la "$OUT"

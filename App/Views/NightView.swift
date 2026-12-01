@@ -171,6 +171,12 @@ private struct NightResultsView: View {
             }
             .padding(.horizontal, Space.s4)
         }
+        .onAppear {
+            // Launch argument `-demoOpen YES` shows every card already turned (for screenshots).
+            if UserDefaults.standard.bool(forKey: "demoOpen") {
+                opened = Set(record.bets.map { $0.id })
+            }
+        }
     }
 }
 

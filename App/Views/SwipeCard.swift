@@ -25,10 +25,10 @@ struct SwipeCard<Content: View>: View {
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            content(reading(width: width), offset > 0)
+            content(reading(width: width), shown(width: width) > 0)
                 .frame(width: width, height: geometry.size.height)
-                .offset(x: offset)
-                .rotationEffect(.degrees(width > 0 ? Double(offset / width) * 6 : 0))
+                .offset(x: shown(width: width))
+                .rotationEffect(.degrees(width > 0 ? Double(shown(width: width) / width) * 6 : 0))
                 .gesture(
                     DragGesture()
                         .onChanged { value in
@@ -48,9 +48,21 @@ struct SwipeCard<Content: View>: View {
         }
     }
 
+    /// Launch argument `-demoDrag 0.5` shows the card half way through a swipe (for screenshots);
+    /// add `-demoLeft YES` to drag it to the left instead.
+    private static var demoDrag: CGFloat {
+        let amount = CGFloat(UserDefaults.standard.double(forKey: "demoDrag"))
+        return UserDefaults.standard.bool(forKey: "demoLeft") ? -amount : amount
+    }
+
+    /// Where the card is drawn: the live drag, or the frozen demo position while untouched.
+    private func shown(width: CGFloat) -> CGFloat {
+        offset != 0 ? offset : width * Self.demoDrag
+    }
+
     private func reading(width: CGFloat) -> WeightTier? {
         guard width > 0 else { return nil }
-        let tier = SwipeReading.tier(progress: Double(offset / width))
+        let tier = SwipeReading.tier(progress: Double(shown(width: width) / width))
         if graded { return tier }
         // Plain yes / no: needs a deliberate drag, then counts in full.
         guard let tier = tier, tier != .w50 else { return nil }
