@@ -37,7 +37,7 @@ xcodegen generate
 open Prior.xcodeproj
 ```
 
-Demo states: add the launch argument `-demoState morning` (or `locked`, `report`, `night`) to open the
+Demo states: add the launch argument `-demoState morning` (or `recover`, `locked`, `report`, `night`) to open the
 app with frozen sample data and a fixed clock.
 
 ## Rules in one place
@@ -48,12 +48,14 @@ app with frozen sample data and a fixed clock.
 - Deck: 2 measured cards with thresholds at the user's own 14-day median, 3 self-reported cards from different categories, no repeats within 2 days.
 - Honesty anchor: at night every card is reported blind. On measured cards the report is compared with the phone (`Calibration.trust`), and the measurement always decides the points.
 - Anything meant to be shown to other people must use `BetSource.measured`.
+- A skipped night can be closed for up to two days: the next launch opens with "what happened yesterday".
+- Two local notifications a day (07:00 and 22:00), requested after the first full set of bets.
 
 ## Not done yet
 
 - Fonts (Fraunces, Geist, Geist Mono) are not bundled; system serif / sans / mono stand in.
-- No app icon, widget, notifications, onboarding beyond one permission screen, Duo mode, backend or analytics.
+- No widget, onboarding beyond one permission screen, Duo mode, backend or analytics.
 - The weekly "double" bet exists in the scoring code but has no UI.
 - Missing HealthKit data is treated as zero.
-- A day whose night report is skipped is not picked up the next morning.
+- The 22:00 notification also fires on days without bets.
 - Bundle id `app.prior.ios` is a placeholder.

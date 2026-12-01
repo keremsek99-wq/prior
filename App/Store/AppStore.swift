@@ -9,6 +9,8 @@ final class AppStore: ObservableObject {
     @Published private(set) var now: Date
     @Published private(set) var needsPermission: Bool
     @Published private(set) var isSettling = false
+    /// Set when a skipped night has just been closed, so its results are shown before moving on.
+    @Published private(set) var recoveredKey: String?
 
     let calendar: Calendar
     private let health: HealthProvider
@@ -18,6 +20,7 @@ final class AppStore: ObservableObject {
     private let fileURL: URL?
 
     private static let permissionKey = "hasAskedHealth"
+    private static let notificationKey = "hasAskedNotifications"
 
     init(
         health: HealthProvider,
@@ -46,6 +49,18 @@ final class AppStore: ObservableObject {
     var window: AppWindow {
         DayClock.window(at: now, calendar: calendar, betsComplete: today?.isComplete ?? false)
     }
+
+    /// An earlier day with bets but no results yet (the night was skipped).
+    var pending: DayRecord? {
+        Recovery.pending(in: days, todayKey: todayKey, todayStart: DayClock.dayStart(for: now, calendar: calendar))
+    }
+
+    var recovered: DayRecord? {
+        guard let key = recoveredKey else { return nil }
+        return days.first { $0.dayKey == key }
+    }
+
+    private var isDemo: Bool { fixedNow != nil }
 
     var score: Int? { Calibration.score(days) }
     var kasa: Int { Calibration.kasa(days) }
@@ -97,13 +112,19 @@ final class AppStore: ObservableObject {
         guard !days[index].bets.contains(where: { $0.id == question.id }) else { return }
         days[index].bets.append(Bet(question: question, answerYes: answerYes, confidence: tier.confidence))
         save()
+
+        // Ask for notifications once, right after the first full set of bets, not at launch.
+        if days[index].isComplete, !isDemo, !UserDefaults.standard.bool(forKey: Self.notificationKey) {
+            UserDefaults.standard.set(true, forKey: Self.notificationKey)
+            Task { await Notifier.requestAndSchedule() }
+        }
     }
 
     // MARK: Night
 
-    /// Blind night report: "it happened" / "it did not".
-    func report(betID: String, happened: Bool) {
-        guard let dayIndex = days.firstIndex(where: { $0.dayKey == todayKey }) else { return }
+    /// Blind report for one bet of the given day: "it happened" / "it did not".
+    func report(dayKey: String, betID: String, happened: Bool) {
+        guard let dayIndex = days.firstIndex(where: { $0.dayKey == dayKey }) else { return }
         guard let betIndex = days[dayIndex].bets.firstIndex(where: { $0.id == betID }) else { return }
         days[dayIndex].bets[betIndex].claim = happened
         save()
@@ -112,14 +133,23 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private var needsSettling: Bool {
-        guard window == .night, let record = today else { return false }
-        return record.isReported && !record.isResolved && !isSettling
+    /// Leaves the results of a recovered day and returns to the current window.
+    func finishRecovery() {
+        recoveredKey = nil
     }
+
+    /// The day waiting to be settled: a skipped night first, otherwise tonight.
+    private var settleTarget: DayRecord? {
+        if let record = pending, record.isReported { return record }
+        if window == .night, let record = today, record.isReported, !record.isResolved { return record }
+        return nil
+    }
+
+    private var needsSettling: Bool { settleTarget != nil && !isSettling }
 
     /// Once every card is reported, measured bets are settled against the phone, the rest against the report.
     private func settleIfNeeded() async {
-        guard needsSettling, let record = today else { return }
+        guard needsSettling, let record = settleTarget else { return }
         isSettling = true
         defer { isSettling = false }
 
@@ -137,6 +167,9 @@ final class AppStore: ObservableObject {
 
         guard let index = days.firstIndex(where: { $0.dayKey == record.dayKey }) else { return }
         days[index].bets = settled
+        if record.dayKey != todayKey {
+            recoveredKey = record.dayKey
+        }
         save()
     }
 

@@ -19,7 +19,9 @@ enum DemoData {
         var days: [DayRecord] = []
         for back in stride(from: 9, through: 1, by: -1) {
             guard let dayStart = calendar.date(byAdding: .day, value: -back, to: todayStart) else { continue }
-            days.append(record(dayStart: dayStart, seed: back, phase: .settled, days: days, calendar: calendar, health: health))
+            // "recover": yesterday's bets were placed but the night was skipped.
+            let phase: Phase = (state == "recover" && back == 1) ? .bet : .settled
+            days.append(record(dayStart: dayStart, seed: back, phase: phase, days: days, calendar: calendar, health: health))
         }
 
         switch state {

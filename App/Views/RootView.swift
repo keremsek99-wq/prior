@@ -22,6 +22,15 @@ struct RootView: View {
     private var content: some View {
         if store.needsPermission {
             PermissionView()
+        } else if let record = store.recovered {
+            // A skipped night was just closed: show its results before today's cards.
+            NightResultsView(record: record) { store.finishRecovery() }
+        } else if let record = store.pending {
+            if let bet = record.nextUnreported {
+                NightReportView(record: record, bet: bet, title: "Dün ne oldu?")
+            } else {
+                ProgressView()
+            }
         } else {
             switch store.window {
             case .morning: MorningView()

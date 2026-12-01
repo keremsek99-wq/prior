@@ -302,6 +302,35 @@ final class PriorCoreTests: XCTestCase {
         XCTAssertEqual(Calibration.trust(honest), 100)
     }
 
+    func testRecoveryFindsTheLatestUnsettledDay() {
+        func unsettled(_ dayOfMonth: Int, bets: Bool) -> DayRecord {
+            let questions = Deck.build(dayIndex: dayOfMonth, days: [])
+            var record = DayRecord(
+                dayKey: String(format: "2026-01-%02d", dayOfMonth),
+                dayStart: date(2026, 1, dayOfMonth, 0),
+                questions: questions
+            )
+            if bets {
+                record.bets = questions.map { Bet(question: $0, answerYes: true, confidence: 70) }
+            }
+            return record
+        }
+        let today = date(2026, 1, 10, 0)
+
+        // Yesterday has bets and no results: recoverable.
+        let days = [day(7, confidence: 70, hit: true), unsettled(8, bets: true), unsettled(9, bets: true)]
+        XCTAssertEqual(Recovery.pending(in: days, todayKey: "2026-01-10", todayStart: today)?.dayKey, "2026-01-09")
+
+        // Settled days, days without all bets, and today itself are never pending.
+        XCTAssertNil(Recovery.pending(in: [day(9, confidence: 70, hit: true)], todayKey: "2026-01-10", todayStart: today))
+        XCTAssertNil(Recovery.pending(in: [unsettled(9, bets: false)], todayKey: "2026-01-10", todayStart: today))
+        XCTAssertNil(Recovery.pending(in: [unsettled(10, bets: true)], todayKey: "2026-01-10", todayStart: today))
+
+        // Two days back is still allowed, three is too old.
+        XCTAssertEqual(Recovery.pending(in: [unsettled(8, bets: true)], todayKey: "2026-01-10", todayStart: today)?.dayKey, "2026-01-08")
+        XCTAssertNil(Recovery.pending(in: [unsettled(7, bets: true)], todayKey: "2026-01-10", todayStart: today))
+    }
+
     func testDayRecordProgress() {
         let questions = Deck.build(dayIndex: 0, days: [])
         var record = DayRecord(dayKey: "2026-01-01", dayStart: date(2026, 1, 1, 0), questions: questions)

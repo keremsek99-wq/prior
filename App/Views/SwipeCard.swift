@@ -41,7 +41,7 @@ struct SwipeCard<Content: View>: View {
                 // The card follows the finger at a fraction of the drag, so even the furthest
                 // (most confident) swipe keeps the answer and the percentage on screen.
                 .offset(x: visualOffset(width: width))
-                .rotationEffect(.degrees(width > 0 ? Double(shown(width: width) / width) * 4 : 0))
+                .rotationEffect(.degrees(width > 0 ? Double(shown(width: width) / width) * 2.5 : 0))
                 .gesture(
                     DragGesture()
                         .onChanged { value in

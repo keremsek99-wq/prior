@@ -50,6 +50,7 @@ xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
 shoot morning 07:30 morning
 shoot morning-yes-70 07:30 morning -demoDrag 0.35
 shoot morning-no-97 07:30 morning -demoDrag 0.62 -demoLeft YES
+shoot recover 07:30 recover
 shoot locked 15:46 locked
 shoot report 22:04 report
 shoot report-yes 22:04 report -demoDrag 0.4

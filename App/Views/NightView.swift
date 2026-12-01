@@ -9,7 +9,7 @@ struct NightView: View {
     var body: some View {
         if let record = store.today, record.isComplete {
             if let bet = record.nextUnreported {
-                NightReportView(record: record, bet: bet)
+                NightReportView(record: record, bet: bet, title: "Bugün ne oldu?")
             } else if record.isResolved {
                 NightResultsView(record: record)
             } else {
@@ -35,17 +35,24 @@ struct NightView: View {
 }
 
 /// Step 1. The morning bet is hidden on purpose: you say what happened before you see what you predicted.
-private struct NightReportView: View {
+struct NightReportView: View {
     let record: DayRecord
     let bet: Bet
+    let title: String
     @EnvironmentObject private var store: AppStore
     @Environment(\.palette) private var palette
+
+    init(record: DayRecord, bet: Bet, title: String) {
+        self.record = record
+        self.bet = bet
+        self.title = title
+    }
 
     var body: some View {
         let reported = record.bets.filter { $0.claim != nil }.count
         VStack(spacing: Space.s4) {
             HStack {
-                Text("Bugün ne oldu?")
+                Text(title)
                     .font(PriorFont.label)
                     .foregroundStyle(palette.ink)
                 Spacer()
@@ -56,15 +63,15 @@ private struct NightReportView: View {
             .frame(height: 44)
 
             SwipeCard(graded: false) { right, _ in
-                store.report(betID: bet.id, happened: right)
+                store.report(dayKey: record.dayKey, betID: bet.id, happened: right)
             } content: { tier, right in
                 ReportCardFace(question: bet.question, active: tier != nil, right: right)
             }
             .id(bet.id)
             .accessibilityElement(children: .combine)
             .accessibilityActions {
-                Button("Oldu") { store.report(betID: bet.id, happened: true) }
-                Button("Olmadı") { store.report(betID: bet.id, happened: false) }
+                Button("Oldu") { store.report(dayKey: record.dayKey, betID: bet.id, happened: true) }
+                Button("Olmadı") { store.report(dayKey: record.dayKey, betID: bet.id, happened: false) }
             }
 
             HStack {
@@ -115,11 +122,18 @@ private struct ReportCardFace: View {
 }
 
 /// Step 2. Score, Kasa, then one card per bet, least confident first. Each card is turned by hand.
-private struct NightResultsView: View {
+struct NightResultsView: View {
     let record: DayRecord
+    /// Set when showing a recovered day: replaces the footer with a button that moves on.
+    let onContinue: (() -> Void)?
     @EnvironmentObject private var store: AppStore
     @Environment(\.palette) private var palette
     @State private var opened: Set<String> = []
+
+    init(record: DayRecord, onContinue: (() -> Void)? = nil) {
+        self.record = record
+        self.onContinue = onContinue
+    }
 
     var body: some View {
         let bets = record.bets.sorted { $0.confidence < $1.confidence }
@@ -134,7 +148,7 @@ private struct NightResultsView: View {
                         .font(PriorFont.label)
                         .foregroundStyle(palette.ink)
                     Spacer()
-                    Text("bu gece \(Format.signed(record.net)) · \(record.hits)/\(record.bets.count)")
+                    Text("\(onContinue == nil ? "bu gece" : "dün") \(Format.signed(record.net)) · \(record.hits)/\(record.bets.count)")
                         .font(PriorFont.data)
                         .foregroundStyle(palette.muted)
                 }
@@ -163,11 +177,17 @@ private struct NightResultsView: View {
                         .padding(.top, Space.s6)
                 }
 
-                Text("Yeni bahisler 07:00'de.")
-                    .font(PriorFont.caption)
-                    .foregroundStyle(palette.muted)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Space.s6)
+                if let onContinue = onContinue {
+                    Button("Bugüne geç", action: onContinue)
+                        .buttonStyle(PriorButtonStyle(kind: .primary))
+                        .padding(.vertical, Space.s6)
+                } else {
+                    Text("Yeni bahisler 07:00'de.")
+                        .font(PriorFont.caption)
+                        .foregroundStyle(palette.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, Space.s6)
+                }
             }
             .padding(.horizontal, Space.s4)
         }
