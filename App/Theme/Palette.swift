@@ -1,18 +1,6 @@
 import SwiftUI
 import PriorCore
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(
-            .sRGB,
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: 1
-        )
-    }
-}
-
 /// Colour tokens from the PRIOR design kit. Two themes: `sabah` (07:00–21:59) and `gece`.
 struct Palette {
     let ground: Color
@@ -84,18 +72,4 @@ enum Space {
 enum Radius {
     static let sm: CGFloat = 8
     static let card: CGFloat = 28
-}
-
-/// Type styles from the kit. Fraunces / Geist are not bundled yet, so the system serif,
-/// sans and mono designs stand in for them.
-enum PriorFont {
-    static let display = Font.system(size: 96, weight: .medium, design: .serif)
-    static let stake = Font.system(size: 64, weight: .medium, design: .serif)
-    static let title = Font.system(size: 28, weight: .medium, design: .serif)
-    static let cardTitle = Font.system(size: 22, weight: .medium, design: .serif)
-    static let body = Font.system(size: 16, weight: .regular)
-    static let button = Font.system(size: 16, weight: .medium)
-    static let label = Font.system(size: 13, weight: .medium)
-    static let caption = Font.system(size: 12, weight: .regular)
-    static let data = Font.system(size: 13, weight: .medium, design: .monospaced)
 }

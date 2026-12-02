@@ -20,7 +20,9 @@ struct RootView: View {
 
     @ViewBuilder
     private var content: some View {
-        if store.needsPermission {
+        if store.needsIntro {
+            OnboardingView()
+        } else if store.needsPermission {
             PermissionView()
         } else if let record = store.recovered {
             // A skipped night was just closed: show its results before today's cards.
