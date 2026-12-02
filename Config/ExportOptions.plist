@@ -10,11 +10,9 @@
 	<string>Y2QMC43SDB</string>
 	<key>signingStyle</key>
 	<string>automatic</string>
+	<key>signingCertificate</key>
+	<string>Apple Distribution</string>
 	<key>uploadSymbols</key>
-	<true/>
-	<key>manageAppVersionAndBuildNumber</key>
-	<false/>
-	<key>stripSwiftSymbols</key>
 	<true/>
 </dict>
 </plist>
