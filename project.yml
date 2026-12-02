@@ -48,7 +48,9 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+        UIRequiresFullScreen: true
         NSHealthShareUsageDescription: Adım, egzersiz ve mesafe bahislerinin sonucunu açıklamak için bu veriler okunur. Hiçbir veri yazılmaz, cihazdan çıkmaz.
+        NSHealthUpdateUsageDescription: Bu uygulama Sağlık verisine yazmaz. Adım, egzersiz ve mesafe yalnızca okunur; hiçbir veri eklenmez.
         ITSAppUsesNonExemptEncryption: false
         UIAppFonts:
           - Fraunces-Variable.ttf
@@ -60,6 +62,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.keremsekerci.prior
+        # iPhone only. A project-level "1" was not enough: the uploaded binary was still treated as iPad-capable.
+        TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: App/Prior.entitlements
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -111,6 +115,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.keremsekerci.prior.widget
+        TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_ENTITLEMENTS: Widget/PriorWidget.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: PRIOR
         PRODUCT_BUNDLE_PACKAGE_TYPE: "XPC!"
