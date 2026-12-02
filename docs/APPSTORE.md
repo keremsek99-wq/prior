@@ -1,39 +1,43 @@
 # App Store Connect
 
-Nothing in this file has been created in App Store Connect. No upload has been made. No Apple API key is stored in this repo.
-
-Prepared in the project:
+The app record exists. No API key is stored in the repo. Uploads use Actions secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_P8`.
 
 | Item | Value |
 |---|---|
 | Team | `Y2QMC43SDB` (Individual, same team as serum-ios) |
+| Apple ID | `6841779451` |
+| Name | PRIOR |
 | Signing | Automatic |
 | App bundle id | `com.keremsekerci.prior` |
 | Widget bundle id | `com.keremsekerci.prior.widget` |
 | App group | `group.com.keremsekerci.prior` |
-| Version | `0.1.0` (`1`) |
+| Marketing version | `0.1.0` |
+| Build number | Set by `.github/workflows/testflight.yml` (`github.run_number + 100`, plus the attempt) |
 | Encryption | `ITSAppUsesNonExemptEncryption` = false |
 | Category | Lifestyle |
 | Health | Read-only. Usage string is in Turkish. Nothing is written to Health. |
 | Privacy manifest | UserDefaults only (`CA92.1`). `NSPrivacyCollectedDataTypes` is empty. No tracking. |
+| Privacy URL | https://keremsek99-wq.github.io/prior/privacy.html |
+| Support URL | https://keremsek99-wq.github.io/prior/support.html |
 
-Simulator CI keeps passing `CODE_SIGNING_ALLOWED=NO`, the same way serum does.
+Simulator CI keeps passing `CODE_SIGNING_ALLOWED=NO`. That workflow is unchanged.
 
-## What Kerem has to do
+## What is already done
 
-1. In the Apple Developer account for team `Y2QMC43SDB`, register the App ID `com.keremsekerci.prior` and enable HealthKit.
-2. Register the App ID `com.keremsekerci.prior.widget`.
-3. Register the App Group `group.com.keremsekerci.prior` and add it to both App IDs.
-4. On a Mac, `xcodegen generate`, open `Prior.xcodeproj`, and let Automatic signing create the profiles for team `Y2QMC43SDB`. Do not commit profiles.
-5. In App Store Connect, create the app by hand. This repo has no App Store Connect API key, so it cannot create the record.
-   - Name: PRIOR
-   - Bundle ID: `com.keremsekerci.prior`
-   - SKU: `prior-ios`
-   - Primary language: Turkish
-6. App Privacy: Data Not Collected. Health samples stay on the phone. No analytics SDK, no account, no tracking.
-7. Age rating: not made for kids. Gambling: none. The points have no money value. Medical or treatment information: none.
-8. Export compliance: answer No. The plist already says the app does not use non-exempt encryption.
-9. Archive and export, still without uploading if you only want the ipa:
+1. App ID `com.keremsekerci.prior` (HealthKit), widget App ID `com.keremsekerci.prior.widget`, and App Group `group.com.keremsekerci.prior` are registered.
+2. The App Store Connect record exists: PRIOR, Apple ID `6841779451`, bundle `com.keremsekerci.prior`, team `Y2QMC43SDB`.
+3. Metadata, App Privacy, age rating 4+, pricing Free, screenshots, and the review contact are filled in.
+4. GitHub Pages is live from `main` `/docs`.
+   - Privacy: https://keremsek99-wq.github.io/prior/privacy.html
+   - Support: https://keremsek99-wq.github.io/prior/support.html
+   - Terms: https://keremsek99-wq.github.io/prior/terms.html
+   - English copies: https://keremsek99-wq.github.io/prior/en/
+
+## What produces the build
+
+`.github/workflows/testflight.yml` archives Release, exports with `Config/ExportOptions.plist` (`method` `app-store-connect`, `teamID` `Y2QMC43SDB`, `signingStyle` `automatic`, `destination` `export`), and uploads with `xcrun altool`. It runs on every push to `main` and from Actions → testflight → Run workflow. If `ASC_KEY_ID`, `ASC_ISSUER_ID`, or `ASC_KEY_P8` is missing, the job stops before the archive and does not fail.
+
+A local archive, if you need one, is still:
 
 ```sh
 xcodebuild -project Prior.xcodeproj -scheme Prior -configuration Release \
@@ -42,16 +46,9 @@ xcodebuild -exportArchive -archivePath build/Prior.xcarchive \
   -exportPath build/export -exportOptionsPlist Config/ExportOptions.plist
 ```
 
-10. Upload that ipa with Xcode Organizer or Transporter, then turn on TestFlight and add yourself as an internal tester.
-11. GitHub Pages is off. After this branch is merged to `main`, turn Pages on yourself: Settings → Pages → Deploy from branch `main`, folder `/docs`. Do not point Pages at this pull-request branch. The site files are already in `docs/`. They are not live until that switch is on.
-    - Privacy Policy URL: https://keremsek99-wq.github.io/prior/privacy.html
-    - Support URL: https://keremsek99-wq.github.io/prior/support.html
-    - Terms: https://keremsek99-wq.github.io/prior/terms.html
-    - English copies live under https://keremsek99-wq.github.io/prior/en/
-
 ## Store listing (Turkish primary)
 
-Paste these after the app record exists. Nothing here has been entered in App Store Connect. The privacy and support URLs in the description work only after Pages is on.
+Already entered on the PRIOR record. Kept here so the wording can be checked.
 
 @@name-tr
 PRIOR
@@ -120,8 +117,8 @@ Terms (Apple standard EULA): https://www.apple.com/legal/internet-services/itune
 Review note you can paste:
 
 @@review-en
-No account. The app is a private self-knowledge log in Turkish. Morning cards are bets against yourself; points are not money and cannot be cashed. Steps, exercise minutes and walking distance are read from Health to settle those cards and are never written back. If Health has no reading, the card is closed as unmeasured and is not scored as zero. There is no backend, no analytics and no in-app purchase. Privacy Policy and Support URLs are the GitHub Pages pages for this repo, once Pages is enabled from the docs folder on main.
+No account. The app is a private self-knowledge log in Turkish. Morning cards are bets against yourself; points are not money and cannot be cashed. Steps, exercise minutes and walking distance are read from Health to settle those cards and are never written back. If Health has no reading, the card is closed as unmeasured and is not scored as zero. There is no backend, no analytics and no in-app purchase. Privacy Policy: https://keremsek99-wq.github.io/prior/privacy.html Support: https://keremsek99-wq.github.io/prior/support.html
 @@
 @@review-tr
-Hesap yok. Uygulama Türkçe, özel bir kendini tanıma günlüğü. Sabah kartları kendine karşı bahis; puan para değildir ve bozdurulamaz. Adım, egzersiz dakikası ve yürüme mesafesi yalnızca o kartları sonuçlandırmak için okunur, Sağlık’a yazılmaz. Okuma yoksa kart ölçülemedi sayılır ve sıfır olarak puanlanmaz. Sunucu, analiz ve uygulama içi satın alma yoktur. Gizlilik ve Destek adresleri, main dalındaki docs klasöründen Pages açıldıktan sonra bu deponun GitHub Pages sayfalarıdır.
+Hesap yok. Uygulama Türkçe, özel bir kendini tanıma günlüğü. Sabah kartları kendine karşı bahis; puan para değildir ve bozdurulamaz. Adım, egzersiz dakikası ve yürüme mesafesi yalnızca o kartları sonuçlandırmak için okunur, Sağlık’a yazılmaz. Okuma yoksa kart ölçülemedi sayılır ve sıfır olarak puanlanmaz. Sunucu, analiz ve uygulama içi satın alma yoktur. Gizlilik: https://keremsek99-wq.github.io/prior/privacy.html Destek: https://keremsek99-wq.github.io/prior/support.html
 @@

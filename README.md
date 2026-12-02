@@ -60,5 +60,4 @@ app with frozen sample data and a fixed clock.
 ## Not done yet
 
 - Duo mode, a backend, and analytics. Those change the product and are out of scope.
-- The App Store Connect app record, the identifier and App Group registration, and the TestFlight upload. Signing is prepared; nothing has been uploaded. The steps and the pasteable listing are in `docs/APPSTORE.md`.
-- GitHub Pages is off. After merge, turn it on from the `docs/` folder on `main`. Then the privacy URL is https://keremsek99-wq.github.io/prior/privacy.html and the support URL is https://keremsek99-wq.github.io/prior/support.html. They do not resolve before that.
+- TestFlight builds are uploaded by `.github/workflows/testflight.yml` on push to `main`. The App Store record, identifiers, listing, and Pages URLs are in `docs/APPSTORE.md`.
