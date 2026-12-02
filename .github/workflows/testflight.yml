@@ -70,6 +70,7 @@ jobs:
           set -euo pipefail
           python3 -m pip install --quiet --break-system-packages pyjwt cryptography requests
           ASC_KEY_PATH="$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" python3 .github/scripts/dev_certs.py snapshot "$RUNNER_TEMP/dev-certs.json"
+          ASC_KEY_PATH="$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8" python3 .github/scripts/list_certs.py
 
       - name: Archive
         if: steps.gate.outputs.ready == 'true'
@@ -116,6 +117,15 @@ jobs:
             --file "$RUNNER_TEMP/export/Prior.ipa" \
             --apiKey "$ASC_KEY_ID" \
             --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Show distribution log
+        if: failure() && steps.gate.outputs.ready == 'true'
+        run: |
+          set +e
+          find /var/folders "${TMPDIR:-/tmp}" -name 'IDEDistribution.standard.log' 2>/dev/null | while read -r log; do
+            echo "---- $log ----"
+            sed -E '/BEGIN [A-Z ]*PRIVATE KEY/,/END [A-Z ]*PRIVATE KEY/d' "$log" | tail -n 80
+          done
 
       - name: Revoke this run's development certificate
         # Runs last, even on failure. Export and upload use the distribution identity,
